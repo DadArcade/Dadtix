@@ -193,6 +193,7 @@ void SimpleReader::nextPage()
     {
         if (epub) {
             delete epub;
+            epub = nullptr;
         }
 
         if(book) {

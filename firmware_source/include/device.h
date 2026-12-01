@@ -91,6 +91,7 @@ public:
     Renderer *renderer = nullptr;
     NotificationHandler *notificationHandler = nullptr;
     SDCard *sd = nullptr;
+    bool safeBoot = false;
 
     std::string activeBookPath;
     std::string activeAuthorName;

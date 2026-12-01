@@ -29,7 +29,6 @@
 
 int64_t last_interaction_time = 0;
 int displayTimeOut = 10; //time in seconds before shutting down screens (in menus)
-bool safeboot = false;
 
 static const char *TAG = "EPD_MAIN";
 static SDCard *sd = nullptr;
@@ -124,7 +123,7 @@ void main_task(void *param) {
             if(esp_timer_get_time() - now> 3000000) //safeboot if pressed for more than 3 seconds
             {
                 notificationHandler->drawNotification("Entering safeboot");
-                safeboot = true;
+                device.safeBoot = true;
             }
         }
 
@@ -191,14 +190,14 @@ void main_task(void *param) {
     device.initADC();
     device.loadSettings();
     device.saveSettings();
-    if(safeboot) renderer->fontHandler.loadFont(renderer->fontHandler.families[0].fonts[0].fileName); //in safeboot we use unifont only
+    if(device.safeBoot) renderer->fontHandler.loadFont(renderer->fontHandler.families[0].fonts[0].fileName); //in safeboot we use unifont only
     else device.loadFont();
     bookHandler->listBooks();
     menuHandler->layoutReadMenu(bookHandler->authorList); //load the book menu structure, and load the current settings values
     menuHandler->updateFontSelect(); //and update the font options in the menu
     menuHandler->updateFontSize(); //and update the font size options
     
-    if(safeboot) device.state=Device::State::Menu; 
+    if(device.safeBoot) device.state=Device::State::Menu; 
 
     
     if(device.state==Device::State::Reading) //Here we check if there is actually a valid book loading

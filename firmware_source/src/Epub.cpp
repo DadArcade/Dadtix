@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <esp_log.h>
 #include <map>
+#include <functional>
 #include "tinyxml2.h"
 #include "ZipFile.h"
 #include "Epub.h"
@@ -130,38 +131,65 @@ bool Epub::parse_content_opf(ZipFile &zip, std::string &content_opf_file)
     ESP_LOGE(TAG, "Error parsing content.opf - %s", doc.ErrorIDToName(result));
     return false;
   }
-  auto package = doc.FirstChildElement("package");
+  auto package = doc.FirstChildElementIgnoreNamespace("package");
   if (!package)
   {
     ESP_LOGE(TAG, "Could not find package element in content.opf");
     return false;
   }
   // get the metadata - title and cover image
-  auto metadata = package->FirstChildElement("metadata");
-  if (!metadata)
-  {
-      metadata = package->FirstChildElement("opf:metadata");
-  }
+  auto metadata = package->FirstChildElementIgnoreNamespace("metadata");
   if (!metadata)
   {
     ESP_LOGE(TAG, "Missing metadata");
     return false;
   }
   auto title = metadata->FirstChildElement("dc:title");
-  if (!title)
+  if (!title || !title->GetText())
   {
     ESP_LOGE(TAG, "Missing title");
     m_title = std::string(m_path);
   }
   else m_title = title->GetText();
+
   auto author = metadata->FirstChildElement("dc:creator");
   if (!author)
   {
     ESP_LOGE(TAG, "Missing author");
     m_author = std::string("unknown author");
   }
-  else m_author = author->GetText();
-  auto cover = metadata->FirstChildElement("meta");
+  else
+  {
+    auto creator = author;
+    bool authorFound = false;
+
+    for (auto current = author; current && !authorFound; current = current->NextSiblingElement("dc:creator"))
+    {
+      const char* id = current->Attribute("id");
+      if (!id) continue;
+
+      for (auto meta = metadata->FirstChildElement("meta"); meta; meta = meta->NextSiblingElement("meta"))
+      {
+        const char* refines = meta->Attribute("refines");
+        const char* property = meta->Attribute("property");
+        const char* role = meta->GetText();
+
+        if (refines && property && role &&
+            std::string(refines) == std::string("#") + id &&
+            std::string(property) == "role" &&
+            std::string(role) == "aut")
+        {
+          creator = current;
+          authorFound = true;
+          break;
+        }
+      }
+    }
+
+    m_author = creator->GetText() ? creator->GetText() : "unknown author";
+  }
+
+  auto cover = metadata->FirstChildElementIgnoreNamespace("meta");
 while (cover)
 {
     const char* nameAttr = cover->Attribute("name");
@@ -172,7 +200,7 @@ while (cover)
     }
     
     // Otherwise, keep looking at the next sibling
-    cover = cover->NextSiblingElement("meta");
+    cover = cover->NextSiblingElementIgnoreNamespace("meta");
 }
   if (!cover)
   {
@@ -183,7 +211,7 @@ while (cover)
   // the manifest gives us the names of the files
   // the spine gives us the order of the files
   // we can then read the files in the order they are in the spine
-  auto manifest = package->FirstChildElement("manifest");
+  auto manifest = package->FirstChildElementIgnoreNamespace("manifest");
   if (!manifest)
   {
     ESP_LOGE(TAG, "Missing manifest");
@@ -221,7 +249,7 @@ while (cover)
     item = item->NextSiblingElementIgnoreNamespace("item");
   }
   // find the spine
-  auto spine = package->FirstChildElement("spine");
+  auto spine = package->FirstChildElementIgnoreNamespace("spine");
   if (!spine)
   {
     ESP_LOGE(TAG, "Missing spine");
@@ -245,15 +273,15 @@ while (cover)
   }
   
   // read the spine
-  auto itemref = spine->FirstChildElement("itemref");
+  auto itemref = spine->FirstChildElementIgnoreNamespace("itemref");
   while (itemref)
   {
     auto id = itemref->Attribute("idref");
-    if (items.find(id) != items.end())
+    if (id && items.find(id) != items.end())
     {
       m_spine.push_back(std::make_pair(id, items[id]));
     }
-    itemref = itemref->NextSiblingElement("itemref");
+    itemref = itemref->NextSiblingElementIgnoreNamespace("itemref");
   }
   
   return true;
@@ -297,34 +325,52 @@ bool Epub::parse_toc_ncx_file(ZipFile &zip)
     return false;
   }
 
-  auto navPoint = navMap->FirstChildElement("navPoint");
-  // Fills toc_index map
-  while (navPoint)
+  // Recursive function to process navPoints and their children
+  std::function<void(tinyxml2::XMLElement*, int)> processNavPoint;
+
+  processNavPoint = [&](tinyxml2::XMLElement *navPoint, int depth)
   {
-    // navPoint has also an id & playOrder element: navPoint->Attribute("id");
-    std::string title = "";
-    auto navLabelElem = navPoint->FirstChildElement("navLabel");
-    if (navLabelElem) {
-        auto textElem = navLabelElem->FirstChildElement("text");
-        if (textElem && textElem->FirstChild() && textElem->FirstChild()->Value()) {
-            title = textElem->FirstChild()->Value();
-        }
-    }
-    auto content = navPoint->FirstChildElement("content");
-    std::string src = decodePercent20(content ? content->Attribute("src") : nullptr); //In case a publisher gets the idea in their thick skull to use spaces in filenames
-std::string href = m_base_path + src;
-    // split the href on the # to get the href and the anchor
-    size_t pos = href.find('#');
-    std::string anchor = "";
-    if (pos != std::string::npos)
+    while (navPoint)
     {
-      anchor = href.substr(pos + 1);
-      href = href.substr(0, pos);
+      std::string title = "";
+      auto navLabelElem = navPoint->FirstChildElement("navLabel");
+      if (navLabelElem) {
+          auto textElem = navLabelElem->FirstChildElement("text");
+          if (textElem && textElem->FirstChild() && textElem->FirstChild()->Value()) {
+              title = textElem->FirstChild()->Value();
+          }
+      }
+      if (depth > 0)
+      {
+          title.insert(0, "·");
+      }
+
+      auto content = navPoint->FirstChildElement("content");
+      std::string src = decodePercent20(content ? content->Attribute("src") : nullptr); //In case a publisher gets the idea in their thick skull to use spaces in filenames
+      std::string href = m_base_path + src;
+      // split the href on the # to get the href and the anchor
+      size_t pos = href.find('#');
+      std::string anchor = "";
+      if (pos != std::string::npos)
+      {
+        anchor = href.substr(pos + 1);
+        href = href.substr(0, pos);
+      }
+      m_toc.push_back(EpubTocEntry(title, href, anchor, depth));
+      ESP_LOGI(TAG, "%s -> %s#%s", title.c_str(), href.c_str(), anchor.c_str());
+
+      auto childNavPoint = navPoint->FirstChildElement("navPoint");
+      if (childNavPoint)
+      {
+          processNavPoint(childNavPoint, depth + 1);
+      }
+
+      navPoint = navPoint->NextSiblingElement("navPoint");
     }
-    m_toc.push_back(EpubTocEntry(title, href, anchor, 0));
-    ESP_LOGI(TAG, "%s -> %s#%s", title.c_str(), href.c_str(), anchor.c_str());
-    navPoint = navPoint->NextSiblingElement("navPoint");
-  }
+  };
+
+  auto navPoint = navMap->FirstChildElement("navPoint");
+  processNavPoint(navPoint, 0);
   return true;
 }
 
@@ -367,6 +413,67 @@ bool Epub::parse_nav_file(ZipFile &zip)
   }
 
   auto nav = body->FirstChildElement("nav");
+  // Get the directory containing the nav document
+  std::string navBasePath =
+      m_nav_item.substr(0, m_nav_item.find_last_of('/') + 1);
+
+  // Recursive function to process li elements and their nested ol elements
+  std::function<void(tinyxml2::XMLElement*, int)> processListItems;
+
+  processListItems = [&](tinyxml2::XMLElement *li, int depth)
+  {
+    while (li)
+    {
+      auto a = li->FirstChildElement("a");
+      if (a)
+      {
+        const char* text = a->GetText();
+        std::string title = text ? text : "";
+        if (depth > 0)
+        {
+          title.insert(0, "·");
+        }
+
+        const char* hrefAttr = a->Attribute("href");
+        if (!hrefAttr)
+        {
+          ESP_LOGE(TAG, "Missing href in nav a element");
+        }
+        else
+        {
+          std::string src = decodePercent20(hrefAttr);
+          size_t pos = src.find('#');
+          std::string anchor = "";
+          if (pos != std::string::npos)
+          {
+            anchor = src.substr(pos + 1);
+            src = src.substr(0, pos);
+          }
+
+          std::string href = normalise_path(navBasePath + src);
+          m_toc.push_back(EpubTocEntry(title, href, anchor, depth));
+          ESP_LOGI(TAG, "%s -> %s#%s", title.c_str(), href.c_str(), anchor.c_str());
+        }
+      }
+      else
+      {
+        ESP_LOGE(TAG, "Missing a element in nav li");
+      }
+
+      auto ol = li->FirstChildElement("ol");
+      if (ol)
+      {
+        auto childLi = ol->FirstChildElement("li");
+        if (childLi)
+        {
+          processListItems(childLi, depth + 1);
+        }
+      }
+
+      li = li->NextSiblingElement("li");
+    }
+  };
+
   // Fills toc_index map
   while (nav)
   {
@@ -383,59 +490,11 @@ bool Epub::parse_nav_file(ZipFile &zip)
         if (!li)
         {
           ESP_LOGE(TAG, "Could not find li child in ol");
-          //return false;
         }
-        while(li)
+        else
         {
-          auto a = li->FirstChildElement("a");
-          if(a)
-          {
-
-
-            const char* text = a->GetText();
-
-            std::string title = text ? text : "";
-
-            const char* hrefAttr = a->Attribute("href");
-
-            if (!hrefAttr)
-            {
-                ESP_LOGE(TAG, "Missing href in nav a element");
-                li = li->NextSiblingElement("li");
-                continue;
-            }
-
-            std::string src = decodePercent20(hrefAttr);
-
-            // Split the href on the # to get the path and anchor
-            size_t pos = src.find('#');
-            std::string anchor = "";
-
-            if (pos != std::string::npos)
-            {
-                anchor = src.substr(pos + 1);
-                src = src.substr(0, pos);
-            }
-
-            // Get the directory containing the nav document
-            std::string navBasePath =
-                m_nav_item.substr(0, m_nav_item.find_last_of('/') + 1);
-
-            std::string href = normalise_path( navBasePath + src);
-
-            m_toc.push_back(EpubTocEntry(title, href, anchor, 0));
-
-            ESP_LOGI(TAG, "%s -> %s#%s",
-                    title.c_str(), href.c_str(), anchor.c_str());
-          }
-          else
-          {
-            ESP_LOGE(TAG, "Missing a element in nav li");
-          }
-          li = li->NextSiblingElement("li");
+          processListItems(li, 0);
         }
-
-
       }
       nav = nav->NextSiblingElement("nav");
   }

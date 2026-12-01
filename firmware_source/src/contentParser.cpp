@@ -192,8 +192,12 @@ void ContentParser::parseTextBlock(const std::vector<int>& textBlock, bool newLi
     
     if(currentLine>=maxLines)
     {
-        this->finishPage();
-        flushToOVerflowBuffer(textBlock,textBlockIndex);
+        if(textBlockSize != 0) // only create a new page if there is actually content to overflow
+        {
+            this->finishPage();
+            flushToOVerflowBuffer(textBlock,textBlockIndex);
+        }
+        else textOverflowBuffer.clear();
         return;
     }
 

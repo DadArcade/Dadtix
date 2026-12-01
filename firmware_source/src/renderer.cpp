@@ -513,7 +513,7 @@ int Renderer::drawCharacter(int x, int y, int UTF8Index, bool bold,bool italics,
             {
                 if(italics) italicsOffset = (j-height/2)/2;
                 int pixelIndex = i+(height-j-1)*width;
-                if(fontHandler.getFontChar(UTF8Index,pixelIndex)) drawSquare(x+(i+fontHandler.getLeftBearing(UTF8Index)+italicsOffset)*size,y+j*size,size,size,!color);
+                if(fontHandler.getFontChar(UTF8Index,pixelIndex)) drawSquare(x+(i+fontHandler.getLeftBearing(UTF8Index)+italicsOffset)*size,y+(j+fontHandler.getShiftUp(UTF8Index))*size,size,size,!color);
                 
             }
             

@@ -635,8 +635,11 @@ void Reader::nextChapter()
         return;
     }
     currentChapter = getCurrentChapter(book->currentPage);
-    if(currentChapter<book->chapterPageCounts.size()-1) currentChapter++;
-    book->currentPage = getCurrentPageAbsolute(currentChapter,0);
+    if(currentChapter<book->chapterPageCounts.size()-1)
+    {
+        currentChapter++;
+        book->currentPage = getCurrentPageAbsolute(currentChapter,0);
+    }
     openPage();
 }
 

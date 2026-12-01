@@ -1142,6 +1142,7 @@ void BookHandler::listBooks(void)
             }
             this->bookList.push_back(book);  
         } else {
+            if (dev.safeBoot) continue;
             // New book -> index and save
             std::string fullPath = std::string(sdPath) + "/" + fileName;
             if (rtc_isCurrentlyParsing(fileName)) { //if the book is malformed and somehow crashes the loader, this is triggered
