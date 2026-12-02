@@ -549,6 +549,40 @@ void MenuHandler::layoutReadMenu(std::vector<Author>& authorList)
     }
 }
 
+void MenuHandler::SetBookElementActive(Book* book)
+{
+    if (book == nullptr)
+        return;
+
+    for (size_t i = 0; i < authorMenu->children.size(); i++)
+    {
+        if (authorMenu->children[i]->getType() != UIElementType::Author)
+            continue;
+
+        auto authorElement = std::static_pointer_cast<AuthorElement>(authorMenu->children[i]);
+        if (authorElement->author &&
+            (authorElement->author->name == "Favorite books" || authorElement->author->name == "Recently Read"))
+        {
+            continue;
+        }
+
+        for (size_t j = 0; j < authorElement->children.size(); j++)
+        {
+            if (authorElement->children[j]->getType() != UIElementType::Book)
+                continue;
+
+            auto bookElement = std::static_pointer_cast<BookElement>(authorElement->children[j]);
+            if (bookElement->book == book)
+            {
+                authorMenu->selectedChildIndex = static_cast<int>(i);
+                currentElement = authorElement;
+                authorElement->selectedChildIndex = static_cast<int>(j);
+                return;
+            }
+        }
+    }
+}
+
 void MenuHandler::layoutFontSelect()
 {
     //vTaskDelay(1500);

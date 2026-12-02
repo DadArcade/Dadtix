@@ -26,6 +26,7 @@ class MenuHandler
         void leftPageAction();
 
         void layoutReadMenu(std::vector<Author>& authorList);
+        void SetBookElementActive(Book* book);
         void refreshRecentBooksElement();
         void layoutFontSelect();
         void updateFontSize();

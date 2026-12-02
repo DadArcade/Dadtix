@@ -202,22 +202,10 @@ void main_task(void *param) {
     
     if(device.state==Device::State::Reading) //Here we check if there is actually a valid book loading
     {
-        if(device.activeAuthorIndex==-1 || device.activeBookIndex==-1 || (device.activeAuthorIndex==0 && bookHandler->authorList[0].bookList.size()==0))
+        Book *book = bookHandler->findBookByPath(device.activeBookPath);
+        if(!book || book->badParse || book->totalPageCount==0)
         {
-            device.state=Device::State::Menu; 
-        }
-        else
-        {
-            if(device.activeAuthorIndex>=bookHandler->authorList.size() || device.activeBookIndex >= (bookHandler->authorList[device.activeAuthorIndex]).bookList.size()) //double check if the book is actually accessible with these indices
-            {
-                device.state=Device::State::Menu; 
-            }
-            else
-            {
-                Book *book = (bookHandler->authorList[device.activeAuthorIndex]).bookList[device.activeBookIndex];
-                if(book->totalPageCount==0) device.state=Device::State::Menu; 
-            }
-            
+            device.state=Device::State::Menu;
         }
     }
 
@@ -228,14 +216,10 @@ void main_task(void *param) {
     }
     else if(device.state==Device::State::Reading) //or boot into reading
     {
-        Book *book = (bookHandler->authorList[device.activeAuthorIndex]).bookList[device.activeBookIndex];
+        Book *book = bookHandler->findBookByPath(device.activeBookPath);
         reader->init(book,renderer);
-        // reader->chapterPageCounts = book->chapterPageCounts;
-        // reader->totalPages = book->totalPageCount;
-        // reader->currentPage = book->readPageCount;
         reader->openPage();
-        menuHandler->currentElement = menuHandler->authorMenu->children[device.activeAuthorIndex];
-        std::static_pointer_cast<MenuElement> (menuHandler->currentElement)->selectedChildIndex = device.activeBookIndex;
+        menuHandler->SetBookElementActive(book);
     }
     else if(device.state==Device::State::simpleReader) //or boot into the simplereader
     {

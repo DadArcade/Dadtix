@@ -1351,6 +1351,14 @@ for (auto it = indexedBooks.begin(); it != indexedBooks.end();) {
     }
 }
 
+Book* BookHandler::findBookByPath(const std::string &bookPath)
+{
+    auto it = indexedBooks.find(bookPath);
+    if (it != indexedBooks.end())
+        return it->second;
+    return nullptr;
+}
+
 void BookHandler::refreshFavorites()
 {
     authorList[0].bookList.clear();

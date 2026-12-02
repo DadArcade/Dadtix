@@ -117,6 +117,7 @@ public:
     void transferDataToSD(); //transfer all book data from flash to sd
     void reindexBook(Book *book);
     void refreshFavorites();
+    Book* findBookByPath(const std::string &bookPath);
 
     std::vector<Book*> bookList;
 
