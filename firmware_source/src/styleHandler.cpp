@@ -154,6 +154,23 @@ int Style::translateDimension(const std::string& value, int parentValue) {
         return -1; // fallback
     }
 
+    // Handle -em units
+    size_t emPos = valStr.find("em");
+    if(emPos != std::string::npos) {
+        std::string numberPart = valStr.substr(0, emPos);
+        char* endPtr = nullptr;
+        double val = std::strtod(numberPart.c_str(), &endPtr);
+        int emPx = Device::getInstance().renderer
+            ? Device::getInstance().renderer->fontHandler.getLineHeight()
+            : GLYPH_HEIGHT;
+        if (emPx <= 0) emPx = GLYPH_HEIGHT;
+        int scale = std::max(1, Device::getInstance().renderSettings.fontSize);
+        if(endPtr != numberPart.c_str()) {
+            return static_cast<int>(std::round(val * emPx * scale));
+        }
+        return emPx * scale; // fallback
+    }
+
     // Handle percentage
     size_t percentPos = valStr.find("%");
     if(percentPos != std::string::npos) {

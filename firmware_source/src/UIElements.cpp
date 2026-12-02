@@ -554,8 +554,22 @@ void BookElement::renderIcon(int y, bool highlight)
                     (book->totalPageCount > 0 ? std::to_string(book->totalPageCount) : "?");
     }
     this->elementExtraDescription = book->favorite?std::string("❤"):std::string("");
+    std::string displayTitle = elementName;
+    const int textStartX = 14 + (2 * GLYPH_HEIGHT) + 8;
+    const int maxTitleWidth = (EPD_HEIGHT - 64) - textStartX;
+    if (renderer->getStringWidth(displayTitle, 1, true) > maxTitleWidth) {
+        while (!displayTitle.empty() && renderer->getStringWidth(displayTitle + "...", 1, true) > maxTitleWidth) {
+            while (!displayTitle.empty() && (static_cast<unsigned char>(displayTitle.back()) & 0xC0) == 0x80) {
+                displayTitle.pop_back();
+            }
+            if (!displayTitle.empty()) {
+                displayTitle.pop_back();
+            }
+        }
+        displayTitle += "...";
+    }
     renderer->drawTextBox(
-        y,elementName,true,elementDescription,false,elementExtraDescription,false,highlight);
+        y,displayTitle,true,elementDescription,false,elementExtraDescription,false,highlight);
     if (highlight) {
         renderer->drawCharacter(EPD_HEIGHT - 60, y + 0.5 * GLYPH_HEIGHT,8594,true, false, 3, false);
     }

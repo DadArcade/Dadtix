@@ -1061,7 +1061,18 @@ void BookHandler::listBooks(void)
         while ((entry = readdir(dir)) != NULL) {
             if (entry->d_name[0] == '.') continue; // skip ., .., and hidden files/folders
 
-            if (entry->d_type == DT_DIR) {
+            bool isDirectory = (entry->d_type == DT_DIR);
+            if (entry->d_type == DT_UNKNOWN) {
+                std::string fullEntryPath = fullDirPath + "/" + entry->d_name;
+                struct stat entryStat;
+                if (stat(fullEntryPath.c_str(), &entryStat) != 0) {
+                    ESP_LOGW(TAG, "Failed to stat: %s", fullEntryPath.c_str());
+                    continue;
+                }
+                isDirectory = S_ISDIR(entryStat.st_mode);
+            }
+
+            if (isDirectory) {
                 if (relDir.empty() &&
                     (strcmp(entry->d_name, "book_data") == 0 ||
                      strcmp(entry->d_name, "fonts") == 0 ||
