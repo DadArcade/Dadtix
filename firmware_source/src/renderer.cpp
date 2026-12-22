@@ -867,7 +867,7 @@ void Renderer::drawScreen(bool screenID)
     epd.DisplayPicture(screenID, this->framebuffer);
 }
 
-void Renderer::drawImage(Image image,int startX, int startY)
+void Renderer::drawImage(const Image& image, int startX, int startY)
 {
     if (image.imageData.empty() || image.imageWidth == 0 || image.imageHeight == 0) {
     ESP_LOGE(TAG, "No image data available for drawing");
@@ -875,7 +875,7 @@ void Renderer::drawImage(Image image,int startX, int startY)
     }
     int w = image.imageWidth;
     int h = image.imageHeight;
-    std::vector<uint8_t> pixels = image.imageData;
+    const std::vector<uint8_t>& pixels = image.imageData;
     for(int x=0;x<w;x++)
     {
         for(int y=0;y<h;y++)

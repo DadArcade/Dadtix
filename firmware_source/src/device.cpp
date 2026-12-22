@@ -360,32 +360,56 @@ void Device::displayOffScreen(std::string message)
     //when entering deep sleep, there are 3 possible idle screens. 
 
     //Idle screen 1: 2 images on both pages
-    FILE *f_left = fopen("/sdcard/idle_screen_left.jpg", "r");
-    FILE *f_right = fopen("/sdcard/idle_screen_right.jpg", "r");
-    if (Device::getInstance().deviceSettings.standbyScreen==2 && f_left && f_right) {
-        fclose(f_left);
-        fclose(f_right);
-        renderer->framebuffer = menuHandler->leftPageFrameBuffer;
-        Image left_image = Image("/sdcard/idle_screen_left.jpg","");
-        left_image.prepare();
-        left_image.decodeAndScale(EPD_HEIGHT,EPD_WIDTH);
-        left_image.floydSteinbergDither();
-        renderer->drawImage(left_image,0,0);
-        
-        renderer->drawSquare(0,0,(message.length()+2)*GLYPH_HEIGHT/2,2*GLYPH_WIDTH,false);
-        renderer->drawString(GLYPH_HEIGHT/2,GLYPH_WIDTH/2,message,1,true,false,false);
+    bool customDrawn = false;
+    if (Device::getInstance().deviceSettings.standbyScreen==2) {
+        FILE *f_left = fopen("/sdcard/idle_screen_left.jpg", "r");
+        FILE *f_right = fopen("/sdcard/idle_screen_right.jpg", "r");
+        bool hasBothFiles = (f_left != nullptr && f_right != nullptr);
+        if (f_left) fclose(f_left);
+        if (f_right) fclose(f_right);
 
-        renderer->framebuffer = menuHandler->rightPageFrameBuffer;
-        Image right_image = Image("/sdcard/idle_screen_right.jpg","");
-        right_image.prepare();
-        right_image.decodeAndScale(EPD_HEIGHT,EPD_WIDTH);
-        right_image.floydSteinbergDither();
-        renderer->drawImage(right_image,0,0);
-        
-        renderer->epd.forceRefresh();
-        renderer->epd.DisplayPictureBoth(menuHandler->leftPageFrameBuffer,menuHandler->rightPageFrameBuffer);
-    } 
-    else if(Device::getInstance().deviceSettings.standbyScreen==1 && Device::getInstance().state==Device::State::Reading) //Idle screen 2: the cover of the current book
+        if (hasBothFiles) {
+            bool leftOk = false;
+            {
+                Image left_image = Image("/sdcard/idle_screen_left.jpg","");
+                left_image.prepare();
+                left_image.decodeAndScale(EPD_HEIGHT,EPD_WIDTH);
+                if (!left_image.imageData.empty() && left_image.imageWidth > 0 && left_image.imageHeight > 0) {
+                    left_image.floydSteinbergDither();
+                    renderer->framebuffer = menuHandler->leftPageFrameBuffer;
+                    renderer->clearScreenBuffer(renderer->framebuffer);
+                    renderer->drawImage(left_image,0,0);
+                    renderer->drawSquare(0,0,(message.length()+2)*GLYPH_HEIGHT/2,2*GLYPH_WIDTH,false);
+                    renderer->drawString(GLYPH_HEIGHT/2,GLYPH_WIDTH/2,message,1,true,false,false);
+                    leftOk = true;
+                }
+            }
+
+            bool rightOk = false;
+            if (leftOk) {
+                Image right_image = Image("/sdcard/idle_screen_right.jpg","");
+                right_image.prepare();
+                right_image.decodeAndScale(EPD_HEIGHT,EPD_WIDTH);
+                if (!right_image.imageData.empty() && right_image.imageWidth > 0 && right_image.imageHeight > 0) {
+                    right_image.floydSteinbergDither();
+                    renderer->framebuffer = menuHandler->rightPageFrameBuffer;
+                    renderer->clearScreenBuffer(renderer->framebuffer);
+                    renderer->drawImage(right_image,0,0);
+                    rightOk = true;
+                }
+            }
+
+            if (leftOk && rightOk) {
+                renderer->epd.forceRefresh();
+                renderer->epd.DisplayPictureBoth(menuHandler->leftPageFrameBuffer,menuHandler->rightPageFrameBuffer);
+                customDrawn = true;
+            }
+        }
+    }
+    if (customDrawn) {
+        return;
+    }
+    else if((Device::getInstance().deviceSettings.standbyScreen==1 || Device::getInstance().deviceSettings.standbyScreen==2) && Device::getInstance().state==Device::State::Reading) //Idle screen 2: the cover of the current book
     {
         renderer->framebuffer = reader->leftPageFrameBuffer; //set the renderer framebuffer to the current left page, just in case the cover can't be loaded
         if (reader->cbz && reader->cbz->isOpen()) {

@@ -180,13 +180,14 @@ void Image::prepare()
             if (!file) return false;
 
             fseek(file, 0, SEEK_END);
-            size = ftell(file);
+            long fsize = ftell(file);
             fseek(file, 0, SEEK_SET);
 
-            if (size < minSize) {
+            if (fsize < 0 || static_cast<size_t>(fsize) < minSize) {
                 fclose(file);
                 return false;
             }
+            size = static_cast<size_t>(fsize);
 
             data = (char*)malloc(size);
             if (!data) {
@@ -194,12 +195,21 @@ void Image::prepare()
                 return false;
             }
 
-            fread(data, 1, size, file);
+            size_t readBytes = fread(data, 1, size, file);
             fclose(file);
+            if (readBytes != size) {
+                free(data);
+                data = nullptr;
+                return false;
+            }
         } else {
             ZipFile zip(basePath.c_str());
             data = (char*)zip.read_file_to_memory(imagePath.c_str(), &size);
             if (!data || size < minSize) {
+                if (data) {
+                    free(data);
+                    data = nullptr;
+                }
                 return false;
             }
         }
@@ -271,6 +281,8 @@ void Image::prepare()
         if (imageWidth <= 0 || imageHeight <= 0 ||
             imageWidth > 10000 || imageHeight > 10000) {
             ESP_LOGE(TAG, "Invalid PNG dimensions: %dx%d", imageWidth, imageHeight);
+            imageWidth = 0;
+            imageHeight = 0;
             return;
         }
 
@@ -317,8 +329,14 @@ void Image::decodeJPEGAndScale(int targetW, int targetH)
         }
 
         fseek(file, 0, SEEK_END);
-        size = ftell(file);
+        long fsize = ftell(file);
         fseek(file, 0, SEEK_SET);
+        if (fsize <= 0) {
+            ESP_LOGE(TAG, "Invalid JPEG file size: %ld", fsize);
+            fclose(file);
+            return;
+        }
+        size = static_cast<size_t>(fsize);
 
         data = (char*)malloc(size);
         if (!data) {
@@ -327,8 +345,13 @@ void Image::decodeJPEGAndScale(int targetW, int targetH)
             return;
         }
 
-        fread(data, 1, size, file);
+        size_t readBytes = fread(data, 1, size, file);
         fclose(file);
+        if (readBytes != size) {
+            ESP_LOGE(TAG, "JPEG fread incomplete (%zu/%zu bytes)", readBytes, size);
+            free(data);
+            return;
+        }
     } else {
         ZipFile zip(basePath.c_str());
         data = (char*)zip.read_file_to_memory(imagePath.c_str(), &size);
@@ -376,7 +399,14 @@ void Image::decodeJPEGAndScale(int targetW, int targetH)
     }
 
     // ---------- Allocate output ----------
-    decodeBuffer.resize(outW * outH);
+    const size_t decodeSize = (size_t)outW * outH;
+    const size_t largestBlock = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+    if (largestBlock < decodeSize) {
+        ESP_LOGE(TAG, "JPEG decode OOM: need %zu bytes, largest free block %zu", decodeSize, largestBlock);
+        free(data);
+        return;
+    }
+    decodeBuffer.resize(decodeSize);
     ctx.out.img_w = outW;
     ctx.out.img_h = outH;
 
@@ -416,8 +446,14 @@ void Image::decodePNGAndScale(int targetW, int targetH)
         }
 
         fseek(f, 0, SEEK_END);
-        size = ftell(f);
+        long fsize = ftell(f);
         fseek(f, 0, SEEK_SET);
+        if (fsize <= 0) {
+            ESP_LOGE(TAG, "Invalid PNG file size: %ld", fsize);
+            fclose(f);
+            return;
+        }
+        size = static_cast<size_t>(fsize);
 
         data = (char*)malloc(size);
         if (!data) {
@@ -426,8 +462,13 @@ void Image::decodePNGAndScale(int targetW, int targetH)
             return;
         }
 
-        fread(data, 1, size, f);
+        size_t readBytes = fread(data, 1, size, f);
         fclose(f);
+        if (readBytes != size) {
+            ESP_LOGE(TAG, "PNG fread incomplete (%zu/%zu bytes)", readBytes, size);
+            free(data);
+            return;
+        }
     } else {
         ZipFile zip(basePath.c_str());
         data = (char*)zip.read_file_to_memory(imagePath.c_str(), &size);

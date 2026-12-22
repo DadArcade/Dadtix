@@ -46,7 +46,7 @@ public:
     void drawPageOverlay(unsigned char* framebuffer,int currentPage,int totalPages);
     void drawVoltage(unsigned char* framebuffer,float voltage);
     void drawBattery(unsigned char* framebuffer,int level);
-    void drawImage(Image image, int x, int y);
+    void drawImage(const Image& image, int x, int y);
     void drawBookMark(unsigned char* framebuffer,bool value);
     void drawProgressBar(int y,int length,int percent);
     void clearScreenBuffer(void);
