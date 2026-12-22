@@ -90,7 +90,7 @@ int FontHandler::getShiftUp(int index)
 {
     if (uniFontEnabled) return 0;
     if (index < 0 || index >= static_cast<int>(shiftup.size())) return 0;
-    return shiftup[index];
+    return shiftup[index] + currentFont.shiftUpAll;
 }
 
 bool FontHandler::getFontChar(int index,int pixel)
